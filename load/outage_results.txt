@@ -1,0 +1,9 @@
+PASS cache down, known question | cache from PostgreSQL copy, 342 ms
+PASS cache down, new question | answer, 1209 ms
+PASS database down, known question | cache, 1522 ms
+PASS database down, new question | shows office.hostel@iith.ac.in, 1519 ms
+PASS database down, ticket | Tickets are paused right now. Nothing was sent. Please try again soon or contact the office.
+PASS database back | recovered in 3 s without a restart
+PASS both API copies reconnect | steady after 0 s, only clear 'try again' replies before that
+PASS one API copy killed | 12 of 12 answered
+PASS worker down, ticket kept | saved, then delivered 1 s after restart

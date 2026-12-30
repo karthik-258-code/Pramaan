@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+httpx
+psycopg[binary,pool]
+redis
+fastembed
+pypdf
+beautifulsoup4
+python-multipart
+pytest

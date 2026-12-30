@@ -1,0 +1,9 @@
+.env
+eval/*_results.json
+eval/results_*.json
+data/iith/
+data/uploads/
+node_modules/
+web/dist/
+__pycache__/
+.pytest_cache/

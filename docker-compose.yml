@@ -1,0 +1,47 @@
+name: pramaan
+x-app: &app
+  build: .
+  image: pramaan-app
+  environment: &env
+    DATABASE_URL: postgresql://pramaan_app:app_demo@db:5432/pramaan
+    WORKER_DATABASE_URL: postgresql://pramaan_worker:worker_demo@db:5432/pramaan
+    ADMIN_DATABASE_URL: postgresql://postgres:postgres_demo@db:5432/pramaan
+    REDIS_URL: redis://redis:6379/0
+    NEBIUS_API_KEY: ${NEBIUS_API_KEY:-}
+    SESSION_SECRET: ${SESSION_SECRET:-demo-only-change-me}
+    AI_MODE: ${AI_MODE:-live}
+    AI_BUDGET_USD: ${AI_BUDGET_USD:-18}
+    DEMO_MODE: ${DEMO_MODE:-1}
+  volumes:
+    - ./app:/srv/app
+    - ./db:/srv/db
+    - ./tests:/srv/tests
+    - ./eval:/srv/eval
+    - ./data:/srv/data
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment: {POSTGRES_PASSWORD: postgres_demo, POSTGRES_DB: pramaan}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: {test: "pg_isready -U postgres -d pramaan", interval: 2s, retries: 30}
+  redis:
+    image: redis:7-alpine
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru --save ""
+  api:
+    <<: *app
+    deploy: {replicas: 2}
+    healthcheck: {test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=2)"], interval: 5s, start_period: 30s, start_interval: 1s}
+    depends_on: {db: {condition: service_healthy}, redis: {condition: service_started}}
+    restart: unless-stopped
+  worker:
+    <<: *app
+    command: python -m app.worker
+    depends_on: {db: {condition: service_healthy}}
+    restart: unless-stopped
+  web:
+    build: ./web
+    image: pramaan-web
+    ports: ["127.0.0.1:${PORT:-8080}:80"]
+    depends_on: {api: {condition: service_healthy}}
+    restart: unless-stopped
+volumes: {pgdata: {}}

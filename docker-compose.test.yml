@@ -1,0 +1,4 @@
+# Uses the stand-in AI, so tests and load runs cost nothing.
+services:
+  api: {environment: {AI_MODE: standin}}
+  worker: {environment: {AI_MODE: standin}}

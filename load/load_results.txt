@@ -1,0 +1,15 @@
+50/s, 70% repeats | done 6012   49.646806/s | failed 0.00%  0 out of 6012 | saved 69.07% 4145 out of 6001 | links 0.86%  52 out of 6001
+    all  med=6.83ms   p(95)=1.06s  p(99)=1.5s    max=2.63s
+    saved med=6.28ms   p(95)=8.48ms p(99)=24.74ms max=253.51ms
+    new   med=709.93ms p(95)=1.4s   p(99)=1.88s   max=2.63s
+    dropped none
+50/s, 30% repeats | done 6011   49.414689/s | failed 0.00%  0 out of 6011 | saved 29.95% 1797 out of 6000 | links 33.43% 2006 out of 6000
+    all  med=25.04ms  p(95)=1.14s  p(99)=1.56s   max=2.44s
+    saved med=6.64ms   p(95)=9.87ms p(99)=16.12ms max=258.34ms
+    new   med=354.28ms p(95)=1.24s  p(99)=1.67s   max=2.44s
+    dropped none
+100/s, 70% repeats | done 12011  99.012838/s | failed 0.00%  0 out of 12011 | saved 70.66% 8480 out of 12000 | links 12.26% 1472 out of 12000
+    all  med=7.5ms    p(95)=911.03ms p(99)=1.38s  max=3.06s
+    saved med=6.47ms   p(95)=12.83ms  p(99)=70.5ms max=566.3ms
+    new   med=477.82ms p(95)=1.28s    p(99)=1.75s  max=3.06s
+    dropped none
