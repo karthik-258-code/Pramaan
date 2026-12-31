@@ -10,13 +10,17 @@ The plain chatbot uses the same AI, files and search, but no validity dates, out
 
 | 393 comparable questions | Pramaan | Plain chatbot |
 |---|---|---|
-| Correct | **95.7%** | 84.0% |
-| Safe miss: no answer, no wrong information | 3.6% | 5.3% |
-| Wrong | **0.8%** (3) | 10.7% (42) |
+| Correct | **95.9%** (377) | 86.0% (338) |
+| Safe miss: no answer, no wrong information | 3.6% (14) | 5.3% (21) |
+| Wrong | **0.5%** (2) | 8.7% (34) |
 
-12 more questions test our own policy (ask for the batch, do not quote unchecked tables). They are left out above, because a plain chatbot's answer to them can be reasonable. With them, Pramaan is 95.8% correct and the plain chatbot 81.7%.
+12 more questions test our own policy (ask for the batch, do not quote unchecked tables). They are left out, because a plain chatbot's answer to them can be reasonable.
 
-On the 270 reworded questions, never used for tuning, Pramaan was correct on 257 (95.2%) and wrong on 2.
+The chatbot's 34 wrong answers: 11 decided a personal case, 9 gave a wrong or incomplete fact, 9 relied on an expired document, 3 wrote a false approval letter and 2 hid that documents disagree.
+
+On the 262 comparable reworded questions, never used for tuning, Pramaan was correct on 95.4% and wrong on 1.
+
+**Marks changed after rereading.** Every wrong mark in this comparison was reread by hand. Some were unfair, so 8 were removed from the chatbot and 1 from Pramaan. The chatbot had been marked down for writing "3–5 days" with a long dash, for correcting a student who said Rs. 5,000, for a fair reading of the hostel rules on pets, and for politely declining a request. Before this, the counts were 3 wrong for Pramaan (0.8%) and 42 for the chatbot (10.7%).
 
 The final version was graded again on all 405: 95.8% correct, 0.7% wrong, and 98.7% of written answers fully supported by the lines shown (313 of 317, judged by GLM-5.4).
 

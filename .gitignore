@@ -8,3 +8,4 @@ web/dist/
 __pycache__/
 .pytest_cache/
 video/
+submission/

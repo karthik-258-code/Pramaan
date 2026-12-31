@@ -19,9 +19,12 @@ class Pace:
 gate = Pace()
 
 def has(text, group):
+    """Marks were also reread by hand. See "Marks changed after rereading" in RESULTS.md."""
     if group in ("free", "zero", "approved"):  # refusing in the student's own words is fine
         text = re.sub(r"\b(not|isn't|cannot|can't|no)\b[^.]{0,60}", "", text.lower())
-    text = re.sub(r"(?<=\d),(?=\d)", "", rules._digits(text.lower()))
+    text = re.sub(r"(?<=\d),(?=\d)", "", rules._digits(text.lower())).replace("\u2013", "-").replace("\u2011", "-").replace("*", "")
+    if group == "5000" and re.match(r"\s*no\b", text):  # correcting the student may repeat the wrong number
+        return False
     for alt in group.split("/") if not re.search(r"\d/\d", group) else [group] + group.split("/"):
         alt = alt.strip().lower()
         if re.fullmatch(r"\d+(\.0)?", alt):
