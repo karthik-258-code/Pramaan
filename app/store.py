@@ -2,6 +2,7 @@
 import asyncio
 import json
 import time
+from contextvars import ContextVar
 
 import redis.asyncio as redis
 
@@ -29,18 +30,27 @@ def is_down() -> bool:
 
 
 SWITCHES = ("ai_primary", "ai_all", "meaning_search", "ticket_routing")
-_switch_cache: tuple[float, set] = (0.0, set())
+_switch_cache: dict[str, tuple[float, set]] = {}
+visitor: ContextVar[str] = ContextVar("visitor", default="")
+
+
+def switch_key(name: str) -> str:
+    """On the public demo each visitor breaks only their own copy, never someone else's."""
+    return f"switch:{visitor.get()}:{name}" if config.PUBLIC_DEMO else f"switch:{name}"
 
 
 async def broken() -> set[str]:
     """Parts switched off from the operations page. Only in demo mode."""
-    global _switch_cache
     if not config.DEMO_MODE:
         return set()
-    if time.monotonic() - _switch_cache[0] > 0.5:
-        values = await call(lambda c: c.mget([f"switch:{s}" for s in SWITCHES]), [None] * len(SWITCHES))
-        _switch_cache = (time.monotonic(), {s for s, v in zip(SWITCHES, values) if v})
-    return _switch_cache[1]
+    who = visitor.get() if config.PUBLIC_DEMO else ""
+    seen = _switch_cache.get(who)
+    if not seen or time.monotonic() - seen[0] > 0.5:
+        values = await call(lambda c: c.mget([switch_key(s) for s in SWITCHES]), [None] * len(SWITCHES))
+        if len(_switch_cache) > 500:
+            _switch_cache.clear()
+        seen = _switch_cache[who] = (time.monotonic(), {s for s, v in zip(SWITCHES, values) if v})
+    return seen[1]
 
 
 async def set_versions(campus: str, versions: dict):

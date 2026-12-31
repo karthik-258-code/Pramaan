@@ -76,13 +76,15 @@ async def main():
         print("IIT Hyderabad files are not here, so only the sample campus is loaded. Run scripts/fetch_iith_docs.py to add them.")
     async with await psycopg.AsyncConnection.connect(config.ADMIN_DATABASE_URL, autocommit=True) as admin:
         exists = (await (await admin.execute("SELECT to_regclass('public.campuses')")).fetchone())[0]
-        if exists and "--reset" not in sys.argv:
+        finished = (await (await admin.execute("SELECT to_regclass('public.setup_finished')")).fetchone())[0]
+        if finished and "--reset" not in sys.argv:
             print("Database already has data. Use --reset to start again.")
             return
         # Keep the running AI cost, so a reset never hides money already spent.
         spent = (await (await admin.execute("SELECT coalesce(sum(cost_usd),0), coalesce(sum(tokens_in),0), coalesce(sum(tokens_out),0) FROM ai_calls")).fetchone()) if exists else (0, 0, 0)
-        await admin.execute("DROP SCHEMA public CASCADE")
-        await admin.execute("CREATE SCHEMA public")
+        if exists:  # also clears a first start that was interrupted
+            await admin.execute("DROP SCHEMA public CASCADE")
+            await admin.execute("CREATE SCHEMA public")
         await admin.execute(Path("/srv/db/schema.sql").read_text())
         await admin.execute("INSERT INTO ai_calls (model,ok,cost_usd,tokens_in,tokens_out,ms,at) VALUES ('before last reset',true,%s,%s,%s,0,now()-interval '1 day')", spent)
         for campus in found:
@@ -111,8 +113,11 @@ async def main():
                 cur = await conn.execute("""UPDATE passages p SET outdated_lines = ARRAY(SELECT i::int FROM unnest(p.lines) WITH ORDINALITY u(l,i) WHERE l ILIKE %s)
                                             WHERE document_id=%s AND array_to_string(lines,' ') ILIKE %s""", (f"%{text}%", ids[key], f"%{text}%"))
                 print(f"  marked outdated text in {cur.rowcount} passage(s): {text}")
+    async with await psycopg.AsyncConnection.connect(config.ADMIN_DATABASE_URL, autocommit=True) as admin:
+        await admin.execute("CREATE TABLE setup_finished (at timestamptz NOT NULL DEFAULT now())")
     await store.call(lambda c: c.flushdb())
     await db.pool.close()
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

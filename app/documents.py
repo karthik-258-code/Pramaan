@@ -32,6 +32,17 @@ async def publish(conn, campus: str, doc_id: int, actor: str) -> dict:
     return versions
 
 
+async def restore_demo_notice(conn, campus: str) -> dict:
+    """Public demo only: ten minutes after someone publishes the extended fee notice, make it a draft again."""
+    doc = await (await conn.execute("""UPDATE documents SET status='draft', approved_by=NULL, approved_at=NULL
+        WHERE title LIKE 'Semester Fee Notice%%(Extended)' AND status='approved' AND approved_at<now()-interval '10 minutes' RETURNING supersedes_id, topics""")).fetchone()
+    if not doc:
+        return {}
+    await conn.execute("UPDATE documents SET status='approved' WHERE id=%s", (doc["supersedes_id"],))
+    await db.audit(conn, campus, "demo", "demo.notice_restored", {})
+    return await bump_topics(conn, campus, doc["topics"])
+
+
 async def archive(conn, campus: str, doc_id: int, actor: str) -> dict:
     doc = await (await conn.execute("UPDATE documents SET status='archived' WHERE id=%s AND status<>'archived' RETURNING topics,title", (doc_id,))).fetchone()
     if not doc:

@@ -7,7 +7,7 @@ type Data = { documents: Row[]; offices: { id: string; name: string }[]; topics:
 const state = (d: Row) => (d.status === "draft" ? "Draft, students cannot see it" : d.status === "superseded" ? "Replaced" : d.status === "archived" ? "Archived" : d.expired ? "Expired" : "Valid today");
 const ACTIONS: Record<string, string> = { "document.published": "Published", "document.uploaded": "Uploaded", "document.archived": "Archived", "line.marked_outdated": "Marked a line as outdated", "line.restored": "Restored a line", "ticket.created": "Ticket created", "ticket.delivered": "Ticket delivered", "ticket.updated": "Ticket updated", "ticket.needs_attention": "Ticket needs attention", "demo.switch": "Demo switch used" };
 
-export function Documents() {
+export function Documents({ locked }: { locked: boolean }) {
   const [data, setData] = useState<Data | null>(null);
   const [id, setId] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
@@ -18,18 +18,19 @@ export function Documents() {
   const chosen = data.documents.find((d) => d.id === id) ?? data.documents[0];
   return (
     <div className="wide">
-      <div className="head"><h1>Documents</h1><button onClick={() => setAdding(!adding)}>{adding ? "Close upload" : "Upload a document"}</button></div>
+      <div className="head"><h1>Documents</h1>{!locked && <button onClick={() => setAdding(!adding)}>{adding ? "Close upload" : "Upload a document"}</button>}</div>
+      {locked && <p className="note">On this public demo you can publish the draft fee notice. It returns to draft after 10 minutes. Uploading and editing work when you run Pramaan yourself.</p>}
       {adding && <Upload data={data} done={(n) => { setAdding(false); setId(n); load(); }} />}
       <div className="split">
         <ul className="list">{data.documents.map((d) => <li key={d.id}><button aria-current={d.id === chosen?.id} onClick={() => setId(d.id)}><strong>{d.title}</strong><span>{d.office}, {d.topics.join(", ")}</span><span className={"state " + (d.status === "approved" && !d.expired ? "resolved" : d.status)}>{state(d)}</span></button></li>)}</ul>
-        {chosen && <Preview key={chosen.id + chosen.status} row={chosen} replaces={data.documents.find((d) => d.id === chosen.supersedes_id)} changed={load} />}
+        {chosen && <Preview key={chosen.id + chosen.status} row={chosen} replaces={data.documents.find((d) => d.id === chosen.supersedes_id)} changed={load} locked={locked} />}
       </div>
       <section className="log"><h2>Recent changes</h2><ul>{data.log.map((l, i) => <li key={i}><span>{ACTIONS[l.action] ?? l.action}: {String(l.detail.title ?? l.detail.ticket ?? l.detail.text ?? l.detail.part ?? "")}</span><time>{date(l.at, true)}</time></li>)}</ul></section>
     </div>
   );
 }
 
-function Preview({ row, replaces, changed }: { row: Row; replaces?: Row; changed: () => void }) {
+function Preview({ row, replaces, changed, locked }: { row: Row; replaces?: Row; changed: () => void; locked: boolean }) {
   const [doc, setDoc] = useState<Doc | null>(null);
   const [error, setError] = useState("");
   const [all, setAll] = useState(false);
@@ -47,11 +48,11 @@ function Preview({ row, replaces, changed }: { row: Row; replaces?: Row; changed
         {(all ? passages : passages.slice(0, 12)).map((p) => (
           <section key={p.id}>
             {p.link_only && <p className="hint">Table not checked. Students get a link to this page, not the amounts.</p>}
-            {p.lines.map((text, i) => { const old = p.outdated_lines.includes(i + 1); return <p key={i} className={old ? "line struck" : "line"}><span>{text}</span><button className="link" onClick={() => run(`/admin/passages/${p.id}/mark`, { line: i + 1, outdated: !old })}>{old ? "Restore" : "Mark outdated"}</button></p>; })}
+            {p.lines.map((text, i) => { const old = p.outdated_lines.includes(i + 1); return <p key={i} className={old ? "line struck" : "line"}><span>{text}</span>{!locked && <button className="link" onClick={() => run(`/admin/passages/${p.id}/mark`, { line: i + 1, outdated: !old })}>{old ? "Restore" : "Mark outdated"}</button>}</p>; })}
           </section>
         ))}
       </div>
-      <div className="row">{passages.length > 12 && !all && <button onClick={() => setAll(true)}>Show all {passages.length} sections</button>}{row.status === "approved" && <button className="danger" onClick={() => confirm(`Archive "${row.title}"? Students will stop seeing it.`) && run(`/admin/documents/${row.id}/archive`)}>Archive</button>}</div>
+      <div className="row">{passages.length > 12 && !all && <button onClick={() => setAll(true)}>Show all {passages.length} sections</button>}{!locked && row.status === "approved" && <button className="danger" onClick={() => confirm(`Archive "${row.title}"? Students will stop seeing it.`) && run(`/admin/documents/${row.id}/archive`)}>Archive</button>}</div>
     </article>
   );
 }

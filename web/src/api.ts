@@ -5,7 +5,7 @@ export type Answer = {
   id: string; question: string; outcome: "answer" | "needs_human" | "insufficient" | "links" | "clarify" | "unavailable"; reason: string; note: string; answer: string; conflict: boolean;
   sources: Source[]; older: Source[]; options: Option[] | null; office: { id: string; name: string; contact: string }; source: "ai" | "cache" | "shared" | "search" | "fallback"; ms: number; personal_removed: boolean;
 };
-export type Me = { id: string; name: string; role: "student" | "staff" | "admin"; campus: { id: string; name: string; short_name: string; notice: string }; programme: string | null; batch: number | null; demo: boolean };
+export type Me = { id: string; name: string; role: "student" | "staff" | "admin"; campus: { id: string; name: string; short_name: string; notice: string }; programme: string | null; batch: number | null; demo: boolean; public: boolean };
 export type Person = { id: string; campus: string; role: string; name: string };
 export type Passage = { id: number; page: number | null; heading: string; lines: string[]; outdated_lines: number[]; link_only: boolean };
 export type Doc = { id: number; title: string; period: string; topics: string[]; status: string; effective_from: string | null; effective_to: string | null; source_url: string; last_checked: string; passages: Passage[] };

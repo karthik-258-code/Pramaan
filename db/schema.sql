@@ -2,6 +2,7 @@ CREATE EXTENSION IF NOT EXISTS vector;
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='pramaan_app') THEN CREATE ROLE pramaan_app LOGIN PASSWORD 'app_demo'; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='pramaan_worker') THEN CREATE ROLE pramaan_worker LOGIN PASSWORD 'worker_demo'; END IF;
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'This host gives one database user. Campus isolation still applies to it.';
 END $$;
 
 CREATE TABLE campuses (id text PRIMARY KEY, name text NOT NULL, short_name text NOT NULL, notice text NOT NULL DEFAULT '');
@@ -50,18 +51,21 @@ CREATE INDEX ON audit_log (campus_id, id DESC);
 CREATE TABLE ai_calls (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, model text NOT NULL, ok boolean NOT NULL, tokens_in int NOT NULL, tokens_out int NOT NULL, cost_usd numeric(12,8) NOT NULL, ms int NOT NULL, error text NOT NULL DEFAULT '', at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE answer_cache (key text PRIMARY KEY, campus_id text NOT NULL, payload jsonb NOT NULL, valid_until timestamptz NOT NULL);
 
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='pramaan_worker') THEN
 GRANT USAGE ON SCHEMA public TO pramaan_app, pramaan_worker;
 GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO pramaan_app, pramaan_worker;
 GRANT DELETE ON passages, answer_cache TO pramaan_app, pramaan_worker;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO pramaan_app, pramaan_worker;
 -- The audit log can be added to and read, never changed.
 REVOKE UPDATE, DELETE ON audit_log FROM pramaan_app, pramaan_worker;
+END IF; END $$;
+CREATE FUNCTION keep_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'The audit log cannot be changed'; END $$;
+CREATE TRIGGER keep_audit BEFORE UPDATE OR DELETE ON audit_log FOR EACH ROW EXECUTE FUNCTION keep_audit();
 -- Campus isolation enforced by the database itself. With no campus set, no rows are visible.
 DO $$ DECLARE t text; BEGIN
   FOREACH t IN ARRAY ARRAY['departments','topic_versions','documents','passages','asks','question_stats','tickets','jobs','audit_log','answer_cache'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);  -- also for the user that owns the tables
     EXECUTE format('CREATE POLICY campus ON %I USING (campus_id = current_setting(''app.campus'', true)) WITH CHECK (campus_id = current_setting(''app.campus'', true))', t);
   END LOOP;
 END $$;
--- The worker may pick up jobs from any campus, then works inside that campus.
-CREATE POLICY worker_jobs ON jobs TO pramaan_worker USING (true) WITH CHECK (true);

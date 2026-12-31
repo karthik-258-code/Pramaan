@@ -1,7 +1,9 @@
 """Turn an approved file into numbered lines grouped into passages."""
 import hashlib
+import json
+import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from bs4 import BeautifulSoup
@@ -173,9 +175,29 @@ def extract(path: Path, kind: str = "auto") -> list[Passage]:
     return group(kept)
 
 
-async def store_document(conn, campus: str, meta: dict, path: Path, actor: str, kind: str = "auto") -> int:
+def prepare(path: Path, kind: str, title: str) -> tuple[list[Passage], list[str]]:
     passages = extract(path, kind)
-    vectors = embed_passages([f"{meta['title']}. {p.heading}\n" + "\n".join(p.lines) for p in passages])
+    return passages, embed_passages([f"{title}. {p.heading}\n" + "\n".join(p.lines) for p in passages])
+
+
+PREPARED = Path(os.environ.get("PREPARED_DIR", "/srv/prepared"))
+
+
+def prepared_file(path: Path, kind: str, title: str) -> Path:
+    return PREPARED / (hashlib.sha256(path.read_bytes() + f"{kind}:{title}".encode()).hexdigest() + ".json")
+
+
+def prepared(path: Path, kind: str, title: str):
+    """Small servers load documents that were read while the image was built."""
+    file = prepared_file(path, kind, title)
+    if not file.is_file():
+        return None
+    data = json.loads(file.read_text(encoding="utf-8"))
+    return [Passage(**p) for p in data["passages"]], data["vectors"]
+
+
+async def store_document(conn, campus: str, meta: dict, path: Path, actor: str, kind: str = "auto") -> int:
+    passages, vectors = prepared(path, kind, meta["title"]) or prepare(path, kind, meta["title"])
     cur = await conn.execute(
         """INSERT INTO documents (campus_id,title,period,topics,department_id,effective_from,effective_to,source_url,file_path,sha256,supersedes_id,created_by)
            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",

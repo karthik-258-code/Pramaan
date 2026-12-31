@@ -36,10 +36,10 @@ function App() {
       <main key={me.id + page}>
         {page === "ask" && <Student me={me} />}
         {page === "inbox" && <Staff />}
-        {page === "documents" && <Documents />}
+        {page === "documents" && <Documents locked={me.public} />}
         {page === "operations" && <Operations />}
       </main>
-      <footer>{me.campus.notice}</footer>
+      <footer>{me.campus.notice}{me.public && " Public demo: please do not enter personal details. Questions and tickets are deleted after 48 hours."}</footer>
     </>
   );
 }

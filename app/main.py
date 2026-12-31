@@ -12,6 +12,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 import psycopg
 from psycopg_pool import PoolTimeout
 from pydantic import BaseModel, Field
@@ -36,15 +37,25 @@ async def lifespan(_):
     await ai.start()
     keep = asyncio.create_task(_share_departments())
     await asyncio.to_thread(ingest.embed_passages, ["warm up"])
+    jobs = asyncio.create_task(_start_worker()) if config.RUN_WORKER else None
     yield
     keep.cancel()
+    if jobs:
+        jobs.cancel()
+
+
+async def _start_worker():
+    from . import worker
+    await worker.loop()
 
 
 async def _share_departments():
     """Keep office contacts in Redis, so they can be shown even when the database is down."""
     while True:
         try:
-            for campus in ("iith", "nilgiri"):
+            async with db.pool.connection() as conn:
+                campuses = [r["id"] for r in await (await conn.execute("SELECT id FROM campuses")).fetchall()]
+            for campus in campuses:
                 async with db.campus_tx(campus) as conn:
                     rows = await (await conn.execute("SELECT id,name,topics,contact FROM departments")).fetchall()
                 answer.OFFICES[campus] = rows
@@ -67,13 +78,14 @@ def _sign(data: str) -> str:
     return hmac.new(config.SESSION_SECRET.encode(), data.encode(), hashlib.sha256).hexdigest()
 
 
-def me(request: Request) -> dict:
+async def me(request: Request) -> dict:
     data, _, sig = request.cookies.get("pramaan", "").partition(".")
     if not data or not hmac.compare_digest(sig, _sign(data)):
         raise HTTPException(401, "Please choose who you are.")
     user = json.loads(base64.urlsafe_b64decode(data))
     if user["exp"] < time.time():
         raise HTTPException(401, "Your session has ended. Please choose who you are again.")
+    store.visitor.set(user["id"][-8:])
     return user
 
 
@@ -93,26 +105,31 @@ class SignIn(BaseModel):
 
 
 @app.get("/api/people")
-async def people():
+async def people(response: Response):
+    response.headers["X-Public-Demo"] = "1" if config.PUBLIC_DEMO else "0"
     async with db.pool.connection() as conn:
         loaded = {r["id"] for r in await (await conn.execute("SELECT id FROM campuses")).fetchall()}
     return [{"id": k, **{f: v[f] for f in ("campus", "role", "name")}} for k, v in PEOPLE.items() if v["campus"] in loaded]
 
 
 @app.post("/api/session")
-async def sign_in(body: SignIn, response: Response):
+async def sign_in(body: SignIn, request: Request, response: Response):
     if not config.DEMO_MODE or body.person not in PEOPLE:
         raise HTTPException(400, "Unknown person.")
-    user = {**PEOPLE[body.person], "id": f"{body.person}-{uuid.uuid4().hex[:8]}", "exp": time.time() + 12 * 3600}
+    known = request.cookies.get("visitor", "")
+    visitor = known if re.fullmatch(r"[0-9a-f]{8}", known) else uuid.uuid4().hex[:8]
+    https = request.headers.get("x-forwarded-proto", "").startswith("https")
+    response.set_cookie("visitor", visitor, httponly=True, samesite="strict", secure=https, max_age=30 * 86400)
+    user = {**PEOPLE[body.person], "id": f"{body.person}-{visitor}", "exp": time.time() + 12 * 3600}
     data = base64.urlsafe_b64encode(json.dumps(user).encode()).decode()
-    response.set_cookie("pramaan", f"{data}.{_sign(data)}", httponly=True, samesite="strict", max_age=12 * 3600)
+    response.set_cookie("pramaan", f"{data}.{_sign(data)}", httponly=True, samesite="strict", secure=https, max_age=12 * 3600)
     return await _profile(user)
 
 
 async def _profile(user):
     async with db.pool.connection() as conn:
         campus = await (await conn.execute("SELECT * FROM campuses WHERE id=%s", (user["campus"],))).fetchone()
-    return {"id": user["id"], "name": user["name"], "role": user["role"], "campus": campus, "programme": user.get("programme"), "batch": user.get("batch"), "demo": config.DEMO_MODE}
+    return {"id": user["id"], "name": user["name"], "role": user["role"], "campus": campus, "programme": user.get("programme"), "batch": user.get("batch"), "demo": config.DEMO_MODE, "public": config.PUBLIC_DEMO}
 
 
 @app.get("/api/me")
@@ -127,9 +144,12 @@ class Ask(BaseModel):
 
 
 @app.post("/api/ask")
-async def ask(body: Ask, user=Depends(me)):
+async def ask(body: Ask, request: Request, user=Depends(me)):
     limit = await store.call(lambda c: _per_minute(c, f"asks:{user['id']}"))
-    if limit and limit > 30 and config.AI_MODE == "live":
+    if config.PUBLIC_DEMO:
+        address = request.headers.get("x-forwarded-for", request.client.host if request.client else "").split(",")[0].strip()
+        limit = max(limit or 0, (await store.call(lambda c: _per_minute(c, "address:" + hashlib.sha256(address.encode()).hexdigest()[:16])) or 0) // 4)
+    if limit and limit > (15 if config.PUBLIC_DEMO else 30) and (config.AI_MODE == "live" or config.PUBLIC_DEMO):
         raise HTTPException(429, "That is a lot of questions. Please wait a minute and try again.")
     if body.programme:
         programme, batch = body.programme, body.batch
@@ -197,6 +217,8 @@ async def document(doc_id: int, user=Depends(me)):
 
 @app.get("/api/documents/{doc_id}/file")
 async def document_file(doc_id: int, user=Depends(me)):
+    if config.PUBLIC_DEMO:
+        raise HTTPException(404, "Please open the document from its official link.")
     async with db.campus_tx(user["campus"]) as conn:
         doc = await (await conn.execute("SELECT file_path,status FROM documents WHERE id=%s", (doc_id,))).fetchone()
     if not doc or (user["role"] == "student" and doc["status"] in ("draft", "archived")):
@@ -212,10 +234,13 @@ async def document_file(doc_id: int, user=Depends(me)):
 async def staff_tickets(user=Depends(staff)):
     async with db.campus_tx(user["campus"]) as conn:
         rows = await (await conn.execute("""SELECT t.*, d.name office FROM tickets t JOIN departments d ON d.id=t.department_id AND d.campus_id=t.campus_id
-                                            ORDER BY (t.status='resolved'), t.id DESC LIMIT 200""")).fetchall()
+                                            WHERE NOT %s OR t.student IS NULL OR right(t.student,8)=%s
+                                            ORDER BY (t.status='resolved'), t.id DESC LIMIT 200""", (config.PUBLIC_DEMO, user["id"][-8:]))).fetchall()
         offices = await (await conn.execute("SELECT id,name FROM departments ORDER BY name")).fetchall()
     for r in rows:
         r.pop("idem_key"), r.pop("campus_id")
+        if config.PUBLIC_DEMO and r["kind"] == "document_issue":
+            r["note"] = ""  # it quotes the question of whoever found the conflict
     return {"tickets": rows, "offices": offices}
 
 
@@ -233,12 +258,18 @@ async def update_ticket(ticket_id: int, body: TicketUpdate, user=Depends(staff))
         if body.office and not await (await conn.execute("SELECT 1 FROM departments WHERE id=%s", (body.office,))).fetchone():
             raise HTTPException(400, "Unknown office.")
         row = await (await conn.execute("""UPDATE tickets SET status=coalesce(%s,status), reply=coalesce(%s,reply), department_id=coalesce(%s,department_id),
-                                           routed_by=CASE WHEN %s::text IS NULL THEN routed_by ELSE 'staff' END, updated_at=now() WHERE id=%s RETURNING number,status""",
-                                        (body.status, body.reply, body.office, body.office, ticket_id))).fetchone()
+                                           routed_by=CASE WHEN %s::text IS NULL THEN routed_by ELSE 'staff' END, updated_at=now()
+                                           WHERE id=%s AND (NOT %s OR right(student,8)=%s) RETURNING number,status""",
+                                        (body.status, body.reply, body.office, body.office, ticket_id, config.PUBLIC_DEMO, user["id"][-8:]))).fetchone()
         if not row:
             raise HTTPException(404, "Ticket not found.")
         await db.audit(conn, user["campus"], user["id"], "ticket.updated", {"ticket": row["number"], "status": body.status, "office": body.office})
         return row
+
+
+def not_public():
+    if config.PUBLIC_DEMO:
+        raise HTTPException(403, "This is turned off on the public demo. It works when you run Pramaan yourself.")
 
 
 # Documents
@@ -252,7 +283,7 @@ async def all_documents(user=Depends(admin)):
     return {"documents": docs, "offices": offices, "topics": config.TOPICS, "log": log}
 
 
-@app.post("/api/admin/documents")
+@app.post("/api/admin/documents", dependencies=[Depends(not_public)])
 async def upload(file: UploadFile = File(...), title: str = Form(..., min_length=3, max_length=200), topics: str = Form(...), office: str = Form(...), period: str = Form("", max_length=60),
                  effective_from: str = Form(""), effective_to: str = Form(""), source_url: str = Form("", max_length=500), supersedes: int | None = Form(None), user=Depends(admin)):
     chosen = [t for t in topics.split(",") if t in config.TOPICS]
@@ -307,7 +338,7 @@ async def publish(doc_id: int, user=Depends(admin)):
     return await _change(user, lambda c: documents.publish(c, user["campus"], doc_id, user["id"]))
 
 
-@app.post("/api/admin/documents/{doc_id}/archive")
+@app.post("/api/admin/documents/{doc_id}/archive", dependencies=[Depends(not_public)])
 async def archive(doc_id: int, user=Depends(admin)):
     return await _change(user, lambda c: documents.archive(c, user["campus"], doc_id, user["id"]))
 
@@ -317,7 +348,7 @@ class Mark(BaseModel):
     outdated: bool
 
 
-@app.post("/api/admin/passages/{passage_id}/mark")
+@app.post("/api/admin/passages/{passage_id}/mark", dependencies=[Depends(not_public)])
 async def mark(passage_id: int, body: Mark, user=Depends(admin)):
     return await _change(user, lambda c: documents.mark_line(c, user["campus"], passage_id, body.line, body.outdated, user["id"]))
 
@@ -325,7 +356,7 @@ async def mark(passage_id: int, body: Mark, user=Depends(admin)):
 # Operations
 @app.get("/api/ops")
 async def operations(user=Depends(staff)):
-    switches = await store.call(lambda c: c.mget([f"switch:{s}" for s in store.SWITCHES]))
+    switches = await store.call(lambda c: c.mget([store.switch_key(s) for s in store.SWITCHES]))
     beat = await store.call(lambda c: c.get("worker:beat"))
     out = {"redis": switches is not None, "worker": bool(beat), "demo": config.DEMO_MODE, "ai_mode": config.AI_MODE, "switches": {s: bool(v) for s, v in zip(store.SWITCHES, switches or [None] * 4)}, "database": True}
     try:
@@ -353,7 +384,7 @@ class Switch(BaseModel):
 async def switch(body: Switch, user=Depends(staff)):
     if not config.DEMO_MODE or body.name not in store.SWITCHES:
         raise HTTPException(400, "This switch is not available.")
-    key = f"switch:{body.name}"
+    key = store.switch_key(body.name)
     await store.call(lambda c: c.set(key, "1", ex=1800) if body.broken else c.delete(key))
     async with db.campus_tx(user["campus"]) as conn:
         await db.audit(conn, user["campus"], user["id"], "demo.switch", {"part": body.name, "broken": body.broken})
@@ -363,3 +394,14 @@ async def switch(body: Switch, user=Depends(staff)):
 @app.get("/api/health")
 async def health():
     return {"ok": True}
+
+
+@app.middleware("http")
+async def safe_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.update({"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "same-origin"})
+    return response
+
+
+if config.WEB_DIR and Path(config.WEB_DIR).is_dir():
+    app.mount("/", StaticFiles(directory=config.WEB_DIR, html=True))

@@ -262,6 +262,12 @@ async def _once(campus, keys, question, programme, batch, decision, topic, deadl
     if not cacheable:
         return await run()
     key = keys[1]
+    if config.PUBLIC_DEMO and await store.broken():  # someone testing a failure must not share their result with others
+        return await run()
+    return await _shared(key, keys, campus, deadline, run)
+
+
+async def _shared(key, keys, campus, deadline, run) -> tuple[dict, str]:
     if key in _local_flights:
         return (await asyncio.shield(_local_flights[key]))[0], "shared"
     future = asyncio.get_running_loop().create_future()

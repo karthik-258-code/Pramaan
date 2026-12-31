@@ -27,6 +27,8 @@ async def report_conflict(conn, campus: str, r: dict):
 
 async def deliver(conn, campus: str, ticket_id: int):
     """In this prototype the department inbox is inside Pramaan. A real connector would be called here."""
+    owner = await (await conn.execute("SELECT student FROM tickets WHERE id=%s", (ticket_id,))).fetchone()
+    store.visitor.set((owner["student"] or "")[-8:] if owner else "")
     if "ticket_routing" in await store.broken():
         raise RuntimeError("Ticket routing is unavailable")
     row = await (await conn.execute("UPDATE tickets SET status='delivered', updated_at=now() WHERE id=%s AND status IN ('saved','needs_attention') RETURNING number, department_id", (ticket_id,))).fetchone()

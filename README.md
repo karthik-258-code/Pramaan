@@ -74,6 +74,12 @@ The accuracy test uses the live AI and costs about US$1:
 docker compose exec -T api python -m eval.run_eval all both
 ```
 
+## Put the demo online
+
+`render.yaml` sets up a free copy on Render: one web service, PostgreSQL and a cache. Open https://render.com/deploy?repo=https://github.com/karthik-258-code/Pramaan, sign in, and enter your Nebius key when asked. AI spending on that copy stops at US$5.
+
+The public copy has extra limits. Uploads and document edits are off, visitors see only their own tickets, breaking a part affects only that visitor, a published fee notice returns to draft after 10 minutes, and questions and tickets are deleted after 48 hours. The free service sleeps when idle, so the first visit can take a minute or more.
+
 ## Before a real launch
 
 - Replace the demo sign-in with the university's sign-in, and change every password in `docker-compose.yml`.

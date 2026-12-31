@@ -3,7 +3,7 @@ import asyncio
 import json
 import time
 
-from . import ai, answer, config, db, store, tickets
+from . import ai, answer, config, db, documents, store, tickets
 
 CLAIM = """UPDATE jobs SET status='running', attempts=attempts+1, locked_at=now() WHERE id=(
   SELECT id FROM jobs WHERE (status='ready' AND run_at<=now()) OR (status='running' AND locked_at<now()-interval '2 minutes')
@@ -43,20 +43,49 @@ async def save_delayed_audit():
         await store.call(lambda c: c.lpop("audit:pending"))
 
 
+async def claim() -> dict | None:
+    """Look for work one campus at a time, so the worker never holds two campuses at once."""
+    async with db.pool.connection() as conn:
+        campuses = [r["id"] for r in await (await conn.execute("SELECT id FROM campuses ORDER BY random()")).fetchall()]
+    for campus in campuses:
+        async with db.campus_tx(campus) as conn:
+            if job := await (await conn.execute(CLAIM)).fetchone():
+                return job
+    return None
+
+
+async def tidy_public_demo():
+    """Put the demo notice back to draft for the next visitor, and delete old questions and tickets."""
+    async with db.pool.connection() as conn:
+        campuses = [r["id"] for r in await (await conn.execute("SELECT id FROM campuses")).fetchall()]
+    for campus in campuses:
+        async with db.campus_tx(campus) as conn:
+            versions = await documents.restore_demo_notice(conn, campus)
+            await conn.execute("DELETE FROM asks WHERE at<now()-interval '48 hours'")
+            await conn.execute("DELETE FROM tickets WHERE created_at<now()-interval '48 hours'")
+        await store.set_versions(campus, versions)
+
+
 async def main():
     await db.open_pool(config.WORKER_DATABASE_URL, 6)
     await ai.start()
-    beat = 0.0
+    await loop()
+
+
+async def loop():
+    beat = tidy = 0.0
     while True:
         try:
             if time.monotonic() - beat > 5:
                 await store.call(lambda c: c.set("worker:beat", int(time.time()), ex=30))
                 await save_delayed_audit()
                 beat = time.monotonic()
-            async with db.pool.connection() as conn:
-                job = await (await conn.execute(CLAIM)).fetchone()
+            if config.PUBLIC_DEMO and time.monotonic() - tidy > 60:
+                await tidy_public_demo()
+                tidy = time.monotonic()
+            job = await claim()
             if not job:
-                await asyncio.sleep(0.5)
+                await asyncio.sleep(2 if config.RUN_WORKER else 0.5)
                 continue
             try:
                 await run_job(job)

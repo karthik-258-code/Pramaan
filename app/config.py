@@ -10,6 +10,10 @@ AI_MODE = os.environ.get("AI_MODE", "live")  # "live", or "standin" for load tes
 AI_BUDGET_USD = float(os.environ.get("AI_BUDGET_USD", "18"))
 AI_REQUESTS_PER_MINUTE = int(os.environ.get("AI_REQUESTS_PER_MINUTE", "900"))
 DEMO_MODE = os.environ.get("DEMO_MODE", "1") == "1"
+# A demo on the public internet: no uploads, visitors see only their own tickets, and old questions are deleted.
+PUBLIC_DEMO = os.environ.get("PUBLIC_DEMO", "0") == "1"
+RUN_WORKER = os.environ.get("RUN_WORKER", "0") == "1"  # run background jobs inside the API, for hosts with one free service
+WEB_DIR = os.environ.get("WEB_DIR", "")
 PROMPT_VERSION = "4"
 ANSWER_DEADLINE_S = 8.0
 DATA_DIR = os.environ.get("DATA_DIR", "/srv/data")
