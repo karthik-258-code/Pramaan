@@ -96,8 +96,10 @@ def check_reply(reply: dict, cited: str, context: str, question: str, valid_line
     if extra := numbers(answer) - allowed:
         return "number not in the cited lines: " + ", ".join(sorted(extra))
     low = cited.lower()
+    # "Two documents give different values" counts sources. It is not a fact from a rule.
+    counted = re.sub(r"\b(the )?two (different |official |approved |separate )*(documents|sources|values|amounts|figures|rates|charges|fees|prices)\b", "", answer, flags=re.I) if reply.get("conflict") else answer
     for word, digit in list(WORDS.items())[2:]:
-        if re.search(rf"\b{word}\b", answer, re.I) and word not in low and digit not in allowed:
+        if re.search(rf"\b{word}\b", counted, re.I) and word not in low and digit not in allowed:
             return f"number not in the cited lines: {word}"
     if extra := _months(answer) - _months(cited) - _months(context) - _month_numbers(cited):
         return "month not in the cited lines: " + ", ".join(sorted(extra))

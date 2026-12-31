@@ -4,7 +4,7 @@ Measured on 31 December 2026 on one laptop (Intel i7-13620H, 16 GB memory). Load
 
 ## 1. Accuracy
 
-135 questions were written from the documents, with the expected facts noted. A different AI (GLM-5.4) reworded each one twice, once as a full sentence and once as typed on a phone. That gives 405 questions. Search and prompts were tuned only on the 135 originals.
+135 questions were prepared from the documents with AI help, with the expected facts noted. A different AI (GLM-5.4) reworded each one twice, once as a full sentence and once as typed on a phone. That gives 405 questions. Search and prompts were tuned only on the 135 originals.
 
 The plain chatbot uses the same AI, files and search, but no validity dates, outdated marks, reply checks or tickets.
 
@@ -32,7 +32,7 @@ The final version was graded again on all 405: 95.8% correct, 0.7% wrong, and 98
 
 **Known weakness:** all 3 wrong answers in the final run are about one topic. IIT Hyderabad's calendar says a late course drop is not allowed even with a fine, while its FAQ lists penalties for it. Pramaan sometimes gives one side, or both without flagging the conflict.
 
-**Limits of this test:** we wrote the questions ourselves, and an AI helped to grade. Real student questions may be harder.
+**Limits of this test:** the questions were prepared and graded with AI help, by the same project that built the system. Real student questions may be harder.
 
 ## 2. Speed and cost with the live AI
 

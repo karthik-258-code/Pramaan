@@ -73,3 +73,9 @@ def test_audience(q, want):
 @pytest.mark.parametrize("q,want", [("late fee for registration", "fees"), ("bus fare to Miyapur", "transport"), ("mess rebate days", "mess"), ("who won the match", None), ("transcript fee", "certificates")])
 def test_topic(q, want):
     assert rules.topic_of(q) == want
+
+
+def test_counting_sources_in_a_conflict_is_fine():
+    reply = {"outcome": "answer", "conflict": True, "answer": "Two sources give different values: Rs. 200 and Rs. 500.", "lines": [1]}
+    assert rules.check_reply(reply, "Rs.200/- Rs. 500/-", "", "q", True, False) == ""
+    assert rules.check_reply({**reply, "conflict": False, "answer": "You need two days."}, "Minimum of 5 days", "", "q", True, False)
