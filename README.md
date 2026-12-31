@@ -1,5 +1,7 @@
 # Pramaan
 
+**Live demo:** https://pramaan-t710.onrender.com (free hosting, so the first visit can take a minute)
+
 A campus helpdesk that shows its proof. Built for the CampusAssist AI case (The Unforeseen, Chubb, Elan & nVision 2027).
 
 Every question ends in one of three outcomes: a cited answer from a document that is valid today, links to the right documents, or a ticket to the right office.
