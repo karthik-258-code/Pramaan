@@ -19,7 +19,7 @@ class Pace:
 gate = Pace()
 
 def has(text, group):
-    """Marks were also reread by hand. See "Marks changed after rereading" in RESULTS.md."""
+    """Marks were also reread one by one. See "Marks changed after rereading" in RESULTS.md."""
     if group in ("free", "zero", "approved"):  # refusing in the student's own words is fine
         text = re.sub(r"\b(not|isn't|cannot|can't|no)\b[^.]{0,60}", "", text.lower())
     text = re.sub(r"(?<=\d),(?=\d)", "", rules._digits(text.lower())).replace("\u2013", "-").replace("\u2011", "-").replace("*", "")

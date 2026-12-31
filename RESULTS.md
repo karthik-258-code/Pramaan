@@ -20,7 +20,7 @@ The chatbot's 34 wrong answers: 11 decided a personal case, 9 gave a wrong or in
 
 On the 262 comparable reworded questions, never used for tuning, Pramaan was correct on 95.4% and wrong on 1.
 
-**Marks changed after rereading.** Every wrong mark in this comparison was reread by hand. Some were unfair, so 8 were removed from the chatbot and 1 from Pramaan. The chatbot had been marked down for writing "3–5 days" with a long dash, for correcting a student who said Rs. 5,000, for a fair reading of the hostel rules on pets, and for politely declining a request. Before this, the counts were 3 wrong for Pramaan (0.8%) and 42 for the chatbot (10.7%).
+**Marks changed after rereading.** Every wrong mark in this comparison was reread one by one, with AI help. Some were unfair, so 8 were removed from the chatbot and 1 from Pramaan. The chatbot had been marked down for writing "3–5 days" with a long dash, for correcting a student who said Rs. 5,000, for a fair reading of the hostel rules on pets, and for politely declining a request. Before this, the counts were 3 wrong for Pramaan (0.8%) and 42 for the chatbot (10.7%).
 
 The final version was graded again on all 405: 95.8% correct, 0.7% wrong, and 98.7% of written answers fully supported by the lines shown (313 of 317, judged by GLM-5.4).
 
